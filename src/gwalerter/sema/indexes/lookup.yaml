@@ -61,6 +61,11 @@ types:
     versioning_strategy: literal
     versions:
       '000': definitions/types/glitch/000.yaml
+  gregorian.holiday:
+    latest_version: '000'
+    versioning_strategy: literal
+    versions:
+      '000': definitions/types/gregorian.holiday/000.yaml
   gw.alert:
     latest_version: '001'
     versioning_strategy: literal
@@ -108,9 +113,10 @@ types:
     versions:
       '001': definitions/types/gw1.unit.quantity.projection/001.yaml
   layout.lite:
-    latest_version: '014'
+    latest_version: '015'
     versioning_strategy: literal
     versions:
+      '015': definitions/types/layout.lite/015.yaml
       '014': definitions/types/layout.lite/014.yaml
   machine.states:
     latest_version: '000'
@@ -130,6 +136,11 @@ types:
       '004': definitions/types/report.event/004.yaml
       '003': definitions/types/report.event/003.yaml
       '002': definitions/types/report.event/002.yaml
+  residential.tou.tariff:
+    latest_version: '000'
+    versioning_strategy: literal
+    versions:
+      '000': definitions/types/residential.tou.tariff/000.yaml
   spaceheat.node.gt:
     latest_version: '303'
     versioning_strategy: literal
@@ -140,6 +151,21 @@ types:
     versioning_strategy: literal
     versions:
       '001': definitions/types/spaceheat.telemetry.quantity.projection/001.yaml
+  tou.delivery.price:
+    latest_version: '000'
+    versioning_strategy: literal
+    versions:
+      '000': definitions/types/tou.delivery.price/000.yaml
+  tou.period.schedule:
+    latest_version: '000'
+    versioning_strategy: literal
+    versions:
+      '000': definitions/types/tou.period.schedule/000.yaml
+  tou.season:
+    latest_version: '000'
+    versioning_strategy: literal
+    versions:
+      '000': definitions/types/tou.season/000.yaml
 enums:
   base.g.node.class:
     enum_type: versioned
@@ -149,6 +175,11 @@ enums:
   day.of.week:
     enum_type: literal
     schema: definitions/enums/day.of.week/000.yaml
+  electric.utility:
+    enum_type: versioned
+    latest_version: '000'
+    versions:
+      '000': definitions/enums/electric.utility/000.yaml
   fsm.report.type:
     enum_type: literal
     schema: definitions/enums/fsm.report.type/000.yaml
@@ -207,6 +238,11 @@ enums:
     latest_version: '003'
     versions:
       '003': definitions/enums/gw1.unit/003.yaml
+  holiday.observance:
+    enum_type: versioned
+    latest_version: '000'
+    versions:
+      '000': definitions/enums/holiday.observance/000.yaml
   log.level:
     enum_type: literal
     schema: definitions/enums/log.level/000.yaml
@@ -221,12 +257,23 @@ enums:
     latest_version: '007'
     versions:
       '007': definitions/enums/spaceheat.telemetry.name/007.yaml
+  tou.period:
+    enum_type: versioned
+    latest_version: '000'
+    versions:
+      '000': definitions/enums/tou.period/000.yaml
 formats:
   handle.name: definitions/formats/handle.name.yaml
   hh.mm: definitions/formats/hh.mm.yaml
+  https.url: definitions/formats/https.url.yaml
   iana.timezone.str: definitions/formats/iana.timezone.str.yaml
+  iso.date: definitions/formats/iso.date.yaml
   left.right.dot: definitions/formats/left.right.dot.yaml
+  month.day: definitions/formats/month.day.yaml
+  month.number: definitions/formats/month.number.yaml
+  month.weekday.ordinal: definitions/formats/month.weekday.ordinal.yaml
   non.empty.string: definitions/formats/non.empty.string.yaml
+  positive.float: definitions/formats/positive.float.yaml
   positive.int: definitions/formats/positive.int.yaml
   sema.version: definitions/formats/sema.version.yaml
   spaceheat.name: definitions/formats/spaceheat.name.yaml

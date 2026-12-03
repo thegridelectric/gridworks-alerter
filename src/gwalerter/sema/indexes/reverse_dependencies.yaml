@@ -17,10 +17,12 @@ types:
     '004':
       used_by:
       - layout.lite:014
+      - layout.lite:015
   derived.channel.gt:
     '003':
       used_by:
       - layout.lite:014
+      - layout.lite:015
   fsm.atomic.report:
     '000':
       used_by:
@@ -40,10 +42,15 @@ types:
     '006':
       used_by:
       - g.node.forest:002
+  gregorian.holiday:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
   gw.state.machine:
     '000':
       used_by:
       - layout.lite:014
+      - layout.lite:015
   gw.tou.tariff:
     '000':
       used_by:
@@ -52,6 +59,7 @@ types:
     '000':
       used_by:
       - gw.tou.tariff:000
+      - tou.period.schedule:000
   gw1.unit.quantity.projection:
     '001':
       used_by:
@@ -69,14 +77,31 @@ types:
       used_by:
       - report.event:003
       - report.event:004
+  residential.tou.tariff:
+    '000':
+      used_by:
+      - layout.lite:015
   spaceheat.node.gt:
     '303':
       used_by:
       - layout.lite:014
+      - layout.lite:015
   spaceheat.telemetry.quantity.projection:
     '001':
       used_by:
       - data.channel.gt:004
+  tou.delivery.price:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
+  tou.period.schedule:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
+  tou.season:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
 enums:
   base.g.node.class:
     '000':
@@ -85,7 +110,13 @@ enums:
   day.of.week:
     '000':
       used_by:
+      - gregorian.holiday:000
       - gw.tou.window:000
+      - residential.tou.tariff:000
+  electric.utility:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
   fsm.report.type:
     '000':
       used_by:
@@ -152,6 +183,10 @@ enums:
       used_by:
       - derived.channel.gt:003
       - gw1.unit.quantity.projection:001
+  holiday.observance:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
   log.level:
     '000':
       used_by:
@@ -169,6 +204,12 @@ enums:
       used_by:
       - data.channel.gt:004
       - spaceheat.telemetry.quantity.projection:001
+  tou.period:
+    '000':
+      used_by:
+      - residential.tou.tariff:000
+      - tou.delivery.price:000
+      - tou.period.schedule:000
 formats:
   handle.name:
     used_by:
@@ -179,9 +220,16 @@ formats:
   hh.mm:
     used_by:
     - gw.tou.window:000
+  https.url:
+    used_by:
+    - residential.tou.tariff:000
   iana.timezone.str:
     used_by:
     - gw.tou.tariff:000
+    - residential.tou.tariff:000
+  iso.date:
+    used_by:
+    - residential.tou.tariff:000
   left.right.dot:
     used_by:
     - data.channel.gt:004
@@ -200,17 +248,32 @@ formats:
     - gw.state.machine:000
     - gw.tou.tariff:000
     - layout.lite:014
+    - layout.lite:015
     - machine.states:000
     - report.event:002
     - report.event:003
     - report.event:004
     - report:002
     - report:003
+    - residential.tou.tariff:000
+  month.day:
+    used_by:
+    - gregorian.holiday:000
+    - tou.season:000
+  month.number:
+    used_by:
+    - gregorian.holiday:000
+  month.weekday.ordinal:
+    used_by:
+    - gregorian.holiday:000
   non.empty.string:
     used_by:
     - gw.opsgenie.alert.close:000
     - gw.opsgenie.alert.create:000
     - gw.opsgenie.alert:000
+  positive.float:
+    used_by:
+    - tou.delivery.price:000
   positive.int:
     used_by:
     - derived.channel.gt:003
@@ -242,6 +305,7 @@ formats:
     - gw.alert:001
     - gw.opsgenie.alert:000
     - layout.lite:014
+    - layout.lite:015
     - machine.states:000
     - report.event:002
     - report.event:003
@@ -270,6 +334,7 @@ formats:
     - gw.opsgenie.alert.create:000
     - gw.opsgenie.alert:000
     - layout.lite:014
+    - layout.lite:015
     - report.event:002
     - report.event:003
     - report.event:004

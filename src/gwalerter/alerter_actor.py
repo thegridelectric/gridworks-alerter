@@ -26,6 +26,7 @@ from gwbase.transport_encoding import RoutingEnvelope, TransportClass
 
 from gwalerter.config import AlerterSettings
 from gwalerter.critical_glitch import CriticalGlitchRule
+from gwalerter.hp_running_onpeak import HpRunningOnpeakRule
 from gwalerter.no_data import NoDataRule
 from gwalerter.sema.codec import SemaCodec, default_codec
 from gwalerter.sema.property_format import UTCMilliseconds
@@ -37,6 +38,7 @@ from gwalerter.sema.types import (
     LayoutLite,
     ReportEvent,
 )
+from gwalerter.sema.types.old_versions.layout_lite_014 import LayoutLite014
 from gwalerter.sema.types.old_versions.report_event_002 import ReportEvent002
 from gwalerter.sema.types.old_versions.report_event_003 import ReportEvent003
 from gwalerter.store import Store
@@ -84,6 +86,12 @@ class AlerterActor(Orchestrator):
             store,
             src=settings.service_alias,
             hold_ms=settings.critical_glitch_hold_s * 1000,
+        )
+        self.hp_running_onpeak = HpRunningOnpeakRule(
+            store,
+            src=settings.service_alias,
+            hp_on_w=round(settings.hp_on_kw * 1000),
+            grace_ms=settings.onpeak_grace_s * 1000,
         )
         self.silences_path = settings.silences_path
         self.silences_file_state = ""
@@ -138,6 +146,8 @@ class AlerterActor(Orchestrator):
         for alert in self.no_data.evaluate(now_ms):
             self.emit(alert)
         for alert in self.critical_glitch.evaluate(now_ms):
+            self.emit(alert)
+        for alert in self.hp_running_onpeak.evaluate(now_ms):
             self.emit(alert)
 
     # -- silences -----------------------------------------------------------
@@ -249,7 +259,7 @@ class AlerterActor(Orchestrator):
         if isinstance(message, (ReportEvent, ReportEvent002, ReportEvent003)):
             self.store.record_report(message, received_ms=received_ms)
             self.note_untracked(message.src)
-        elif isinstance(message, LayoutLite):
+        elif isinstance(message, (LayoutLite, LayoutLite014)):
             self.store.record_layout(message, received_ms=received_ms)
             self.note_untracked(message.from_g_node_alias)
         elif isinstance(message, GNodeForest):
