@@ -7,8 +7,11 @@ initial_targets:
   types:
     report.event:
       versions: ["002", "003", "004"]
-    # Bare: the latest published version, the one the whole fleet sends.
-    layout.lite: {}
+    # The two latest published versions, so the alerter reads every house
+    # while a rollout moves through the scadas: add the new version before
+    # the first box sends it and drop the oldest once the last box has moved.
+    layout.lite:
+      versions: ["014", "015"]
     gw.alert:
       versions: ["000", "001"]
     gw.opsgenie.alert.create:

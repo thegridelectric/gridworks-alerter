@@ -1,6 +1,7 @@
 enums:
   base.g.node.class: base.g.node.class
   day.of.week: day.of.week
+  electric.utility: electric.utility
   fsm.report.type: fsm.report.type
   g.node.status: g.node.status
   gw.alert.category: alert.category
@@ -14,10 +15,12 @@ enums:
   gw1.emission.method: emission.method
   gw1.quantity: quantity
   gw1.unit: unit
+  holiday.observance: holiday.observance
   log.level: log.level
   relay.closed.or.open: relay.closed.or.open
   relay.energization.state: relay.energization.state
   spaceheat.telemetry.name: spaceheat.telemetry.name
+  tou.period: tou.period
 types:
   channel.readings: channel.readings
   connectivity.edge.gt: connectivity.edge.gt
@@ -29,6 +32,7 @@ types:
   g.node.forest.request: g.node.forest.request
   g.node.gt: g.node.gt
   glitch: glitch
+  gregorian.holiday: gregorian.holiday
   gw.alert: alert
   gw.hack.alert.silences: hack.alert.silences
   gw.opsgenie.alert: opsgenie.alert
@@ -42,5 +46,9 @@ types:
   machine.states: machine.states
   report: report
   report.event: report.event
+  residential.tou.tariff: residential.tou.tariff
   spaceheat.node.gt: spaceheat.node.gt
   spaceheat.telemetry.quantity.projection: spaceheat.telemetry.quantity.projection
+  tou.delivery.price: tou.delivery.price
+  tou.period.schedule: tou.period.schedule
+  tou.season: tou.season

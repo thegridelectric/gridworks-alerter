@@ -69,6 +69,10 @@ class AlerterSettings(ServiceSettings):
     # CriticalGlitch: an open alert whose summary has not repeated for
     # this long resolves.
     critical_glitch_hold_s: int = 7200
+    # HpRunningOnpeak: the heat pump's power at or above this, in kW, is on;
+    # a reading inside the first onpeak_grace_s of a window does not count.
+    hp_on_kw: float = 1.0
+    onpeak_grace_s: int = 120
 
     # How often the detectors re-evaluate their rules.
     detector_tick_s: int = 10
