@@ -1,12 +1,14 @@
 """The tap: pages the alerter's open alerts through Opsgenie and closes
-them when they resolve.
+them when they resolve, and pages each glitch relay once.
 
 It is its own process with no broker connection, so the alert that says
 the broker is down still reaches a person. It polls the store and
 reconciles Opsgenie against it, keying each Opsgenie alert on the
 AlertId, so an alert told twice is one alert and a re-raise after a
-resolve is a new one. Who is paged, how often an open alert re-notifies
-and how it escalates are Opsgenie's policy.
+resolve is a new one. A glitch relay is a notification: created once
+under its own alias, never closed by the tap, outside the reconcile.
+Who is paged, how often an open alert re-notifies and how it escalates
+are Opsgenie's policy.
 """
 
 from __future__ import annotations
@@ -22,14 +24,20 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gwalerter.config import AlerterSettings
 from gwalerter.duration import minutes
-from gwalerter.sema.enums import OpsgenieAlertStatus, OpsgeniePriority
+from gwalerter.sema.enums import (
+    AlertCategory,
+    HouseAlertKind,
+    OpsgenieAlertStatus,
+    OpsgeniePriority,
+)
+from gwalerter.sema.property_format import LeftRightDot
 from gwalerter.sema.types import (
     Alert,
     OpsgenieAlert,
     OpsgenieAlertClose,
     OpsgenieAlertCreate,
 )
-from gwalerter.store import Store
+from gwalerter.store import GlitchRelay, Store
 
 ALERTS_PATH = "/v2/alerts"
 # Opsgenie's largest page when listing alerts.
@@ -82,6 +90,39 @@ def to_opsgenie(
         house=house,
         about=about,
     )
+
+
+def to_opsgenie_glitch(
+    relay: GlitchRelay, *, src: LeftRightDot, display_name: str | None, team_id: str
+) -> OpsgenieAlertCreate:
+    """The create word for one glitch relay: a House alert of kind
+    CriticalGlitch, aliased by the relay id, headline as for a record."""
+    house = house_short_name(relay.about_g_node_alias)
+    about = relay.about_g_node_alias
+    if display_name:
+        about = f"{about} ({display_name})"
+    kind = HouseAlertKind.CriticalGlitch
+    return OpsgenieAlertCreate(
+        alias=relay.alert_id,
+        message=f"[{house}] [{kind.value}] {relay.summary}"[:MESSAGE_MAX_CHARS],
+        description=relay.summary,
+        entity=relay.about_g_node_alias,
+        source=src,
+        priority=PRIORITY,
+        responder_team_id=team_id,
+        tags=[AlertCategory.House.value, kind.value],
+        kind=kind.value,
+        category=AlertCategory.House.value,
+        subject=relay.about_g_node_alias,
+        house=house,
+        about=about,
+    )
+
+
+def is_glitch_alias(listed: OpsgenieAlert) -> bool:
+    """A listed alert tagged with the CriticalGlitch kind: a notification
+    the tap created once and never closes, outside the told set."""
+    return HouseAlertKind.CriticalGlitch.value in listed.tags
 
 
 def to_opsgenie_close(word: Alert, note: str | None = None) -> OpsgenieAlertClose:
@@ -345,9 +386,12 @@ class Tap:
         if self.listing_due():
             listed = self.opsgenie.list_open(self.src)
             if listed is not None:
-                self.told = {alert.alias for alert in listed}
+                self.told = {
+                    alert.alias for alert in listed if not is_glitch_alias(alert)
+                }
                 self.listed_ms = self.wall_ms()
         silenced = set(self.store.silenced_aliases())
+        self.page_relays(silenced)
         store_open = {word.alert_id: word for word in self.store.open_alerts()}
         paged = {
             alert_id: word
@@ -377,11 +421,36 @@ class Tap:
                     )
                 )
 
+    def page_relays(self, silenced: set[LeftRightDot]) -> None:
+        """Each relay the tap has not finished with: one create for an
+        unsilenced house, nothing for a silenced one, and the relay marked
+        handled either way. The relay id never joins the told set, so no
+        pass closes it or creates it again."""
+        for relay in self.store.unhandled_relays():
+            if relay.about_g_node_alias in silenced:
+                self.logger.info(
+                    "Relay %s on a silenced house: not paged", relay.alert_id
+                )
+                self.store.mark_relay_handled(relay.alert_id, self.wall_ms())
+                continue
+            self.logger.info("Paging relay %s", relay.alert_id)
+            create = to_opsgenie_glitch(
+                relay,
+                src=self.src,
+                display_name=self.display_name(relay.about_g_node_alias),
+                team_id=self.settings.opsgenie_team_id,
+            )
+            if self.opsgenie.create(create):
+                self.store.mark_relay_handled(relay.alert_id, self.wall_ms())
+
+    def display_name(self, alias: LeftRightDot) -> str | None:
+        node = self.store.g_node(alias)
+        return node.display_name if node is not None else None
+
     def mapped(self, word: Alert) -> OpsgenieAlertCreate:
         display_name = None
         if word.about_g_node_alias is not None:
-            node = self.store.g_node(word.about_g_node_alias)
-            display_name = node.display_name if node is not None else None
+            display_name = self.display_name(word.about_g_node_alias)
         return to_opsgenie(
             word, display_name=display_name, team_id=self.settings.opsgenie_team_id
         )

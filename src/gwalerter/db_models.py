@@ -85,6 +85,25 @@ class SilenceSql(Base):
     alias: Mapped[str] = mapped_column(String, primary_key=True)
 
 
+class GlitchRelaySql(Base):
+    """One Critical `glitch` relayed to a person: the relay is a
+    notification with no end, so it has no `gw.alert` record and no
+    open state. `handled_ms` is when the tap finished with it (paged, or
+    passed over for a silenced house); rows older than the dedupe window
+    leave on every relay written."""
+
+    __tablename__ = "glitch_relays"
+    __table_args__ = (
+        Index("ix_glitch_relays_house_summary", "about_g_node_alias", "summary"),
+    )
+
+    alert_id: Mapped[str] = mapped_column(String, primary_key=True)
+    about_g_node_alias: Mapped[str] = mapped_column(String)
+    summary: Mapped[str] = mapped_column(String)
+    relayed_ms: Mapped[int] = mapped_column(BigInteger)
+    handled_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
 class AlertSql(Base):
     """One `gw.alert` instance: its `Firing` record and, once it ends, its
     `Resolved` record with the same `AlertId`. The alerter's open-alert

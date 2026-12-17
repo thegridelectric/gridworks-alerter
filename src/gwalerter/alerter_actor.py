@@ -83,9 +83,7 @@ class AlerterActor(Orchestrator):
             heard_period_ms=settings.heard_period_s * 1000,
         )
         self.critical_glitch = CriticalGlitchRule(
-            store,
-            src=settings.service_alias,
-            hold_ms=settings.critical_glitch_hold_s * 1000,
+            store, dedupe_ms=settings.critical_glitch_dedupe_s * 1000
         )
         self.hp_running_onpeak = HpRunningOnpeakRule(
             store,
@@ -144,8 +142,6 @@ class AlerterActor(Orchestrator):
         self.refresh_silences()
         now_ms = self.clock_ms()
         for alert in self.no_data.evaluate(now_ms):
-            self.emit(alert)
-        for alert in self.critical_glitch.evaluate(now_ms):
             self.emit(alert)
         for alert in self.hp_running_onpeak.evaluate(now_ms):
             self.emit(alert)
@@ -265,10 +261,14 @@ class AlerterActor(Orchestrator):
         elif isinstance(message, GNodeForest):
             self.store.upsert_forest(message)
         elif isinstance(message, Glitch):
-            for alert in self.critical_glitch.on_glitch(
-                message, received_ms=received_ms
-            ):
-                self.emit(alert)
+            relay = self.critical_glitch.on_glitch(message, received_ms=received_ms)
+            if relay is not None:
+                self.logger.info(
+                    "Relay %s on %s (%s)",
+                    relay.summary,
+                    relay.about_g_node_alias,
+                    relay.alert_id,
+                )
         else:
             self.logger.warning(
                 "Tracked type %s decoded as %s; not stored",

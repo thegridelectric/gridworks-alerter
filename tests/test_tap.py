@@ -28,7 +28,7 @@ from gwalerter.sema.enums import (
     PlatformAlertKind,
 )
 from gwalerter.sema.types import Alert, HackAlertSilences
-from gwalerter.store import Store
+from gwalerter.store import GlitchRelay, Store
 from gwalerter.tap import (
     MESSAGE_MAX_CHARS,
     NOT_IN_STORE_NOTE,
@@ -40,8 +40,11 @@ from gwalerter.tap import (
     listed_alert,
     to_opsgenie,
     to_opsgenie_close,
+    to_opsgenie_glitch,
 )
 from tests.conftest import FLEET_ROOT
+from tests.test_actor import actor, wrapped
+from tests.test_critical_glitch import glitch_dict, tracked_spruce
 
 HOUSE = f"{FLEET_ROOT}.spruce"
 T0 = 1_800_000_000_000
@@ -520,3 +523,108 @@ def test_listed_alert_reads_opsgenies_shape() -> None:
     assert listed.source == "d1.alerts"
     assert listed.tags == ["House", "NoData"]
     assert listed.created_ms == listed.last_occurred_ms == 1792090811482
+
+
+# -- glitch relays: paged once, never closed by the tap ----------------------
+
+
+def relay(relayed_ms: int = T0) -> GlitchRelay:
+    return GlitchRelay(
+        alert_id=str(uuid.uuid4()),
+        about_g_node_alias=f"{HOUSE}.ta",
+        summary=f"Store Pump Failed!! [la] ({HOUSE}.ta)",
+        relayed_ms=relayed_ms,
+        handled_ms=None,
+    )
+
+
+def test_a_relay_is_paged_once_under_its_own_alias(
+    settings: AlerterSettings, store: Store
+) -> None:
+    """A relay in the store becomes one create tagged CriticalGlitch and is
+    marked handled; the passes after, listing or not, send nothing more."""
+    r = relay()
+    store.record_relay(r, dedupe_ms=7_200_000)
+    og = RecordingOpsgenie()
+    clock = Clock(T0 + 10_000)
+    t = tap(settings, store, og, wall_ms=clock)
+    t.reconcile()
+    assert og.verbs() == [("create", r.alert_id)]
+    body = og.requests[0].body
+    assert body["tags"] == ["House", "CriticalGlitch"]
+    assert body["message"] == f"[spruce] [CriticalGlitch] {r.summary}"
+    assert body["entity"] == f"{HOUSE}.ta"
+    assert body["source"] == "d1.alerts"
+    (handled,) = store.relays()
+    assert handled.handled_ms == T0 + 10_000
+    assert t.told == set()
+    t.reconcile()
+    clock.ms += settings.tap_listing_s * 1000
+    t.reconcile()
+    assert og.verbs() == [("create", r.alert_id)]
+
+
+def test_a_relay_about_a_silenced_house_is_handled_without_a_page(
+    settings: AlerterSettings, store: Store
+) -> None:
+    r = relay()
+    store.record_relay(r, dedupe_ms=7_200_000)
+    store.replace_silences(silences(f"{HOUSE}.ta"))
+    og = RecordingOpsgenie()
+    t = tap(settings, store, og)
+    t.reconcile()
+    assert og.verbs() == []
+    (handled,) = store.relays()
+    assert handled.handled_ms is not None
+    # Lifting the silence later does not page a notification after the fact.
+    store.replace_silences(silences())
+    t.reconcile()
+    assert og.verbs() == []
+
+
+def test_a_listed_glitch_alias_is_outside_the_told_set(
+    settings: AlerterSettings, store: Store
+) -> None:
+    """Opsgenie lists a glitch alert from this alerter that the store has
+    no open alert for: not a stray to close, and not in the told set."""
+    r = relay()
+    og = RecordingOpsgenie()
+    og.open[r.alert_id] = create_body(
+        to_opsgenie_glitch(r, src="d1.alerts", display_name=None, team_id=TEAM)
+    )
+    t = tap(settings, store, og)
+    t.reconcile()
+    assert og.verbs() == []
+    assert t.told == set()
+
+
+def test_maple_one_glitch_one_page_a_hand_close_is_final(
+    settings: AlerterSettings, store: Store
+) -> None:
+    """The night of 2026-12-17 at maple, replayed: one Critical glitch is
+    relayed, the tap creates the alert, a person closes it by hand before
+    the next listing, and nothing is posted again."""
+    tracked_spruce(store)
+    created_ms = T0  # 06:17:37Z
+    a = actor(settings, store)
+    envelope, body = wrapped("glitch", glitch_dict())
+    a.dispatch_message(envelope=envelope, body=body)
+    og = RecordingOpsgenie()
+    clock = Clock(created_ms)
+    t = tap(settings, store, og, wall_ms=clock)
+    t.reconcile()
+    (alias,) = [r.alias for r in og.requests]
+    assert og.verbs() == [("create", alias)]
+    # 06:32:29Z: the person on call closes it in Opsgenie.
+    clock.ms = created_ms + 892_000
+    og.open.pop(alias)
+    # 06:33:39Z: the next listing no longer has it; passes follow for an hour.
+    clock.ms = created_ms + 962_000
+    for _ in range(6):
+        t.reconcile()
+        clock.ms += settings.tap_listing_s * 1000
+    # And the dedupe window passing changes nothing either.
+    clock.ms = created_ms + 7_200_000 + settings.tap_listing_s * 1000
+    t.reconcile()
+    assert og.verbs() == [("create", alias)]
+    assert store.open_alerts() == []
