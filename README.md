@@ -15,7 +15,10 @@ A set of rules runs over that store every few seconds. Each rule is one
 alert kind, named for the condition a person acts on: no data from a
 house, a zone at freeze risk, a heat pump commanded on and drawing no
 power. When a condition starts to hold the alerter raises one alert;
-when it stops, it resolves that same alert. It never repeats itself.
+when it stops, it resolves that same alert. It never repeats itself. A
+scada's own Critical glitch is the one exception to that shape: it is a
+notification, not a condition, so the alerter pages it once and the
+person who reads it closes it.
 Which houses it watches is the registry's business: every house under
 the fleet's roots that is pending or active. A house in service that
 should not page right now, during a heat pump install or a visit, is
@@ -57,15 +60,17 @@ changes kind. A report back from the scada resolves the alert on the
 next tick, with that report's readings as the evidence; a layout is
 stored for its meaning and is no sign of life.
 
-**`CriticalGlitch`** (house): the scada's own Critical glitch, relayed.
-A Critical glitch from a tracked house's scada raises the alert with the
-glitch's summary and node; a Warning does not page. A repeat of the same
-summary inside the hold (`GWALERTER_CRITICAL_GLITCH_HOLD_S`, 7200 s)
-extends it, the hold passing with no repeat resolves it, and a Critical
-with a different summary supersedes the open alert, resolving it and
-raising a new one, so each distinct summary pages once. One alert is open
-per house at a time. The conditions the scada judges itself (a pump that
-will not run, a freezing or cold critical zone) page through this kind.
+**`CriticalGlitch`** (house): the scada's own Critical glitch, relayed
+once. A glitch is a notification, not a condition: it has no end a
+person can wait for, so it opens no alert and is broadcast as no alert
+record. A Critical glitch from a tracked house's scada is recorded as a
+relay with the glitch's summary and node, the tap pages it once under
+its own alias, and the person who reads the page closes it in Opsgenie;
+the tap never closes it and never creates it again. A second Critical
+with the same house and summary inside the dedupe window
+(`GWALERTER_CRITICAL_GLITCH_DEDUPE_S`, 7200 s) is not paged. A Warning
+does not page. The conditions the scada judges itself (a pump that will
+not run, a freezing or cold critical zone) page through this kind.
 
 **`BrokerUnreachable`** (platform): a door of the fleet's broker has
 failed the prober's check three probes running
@@ -120,9 +125,11 @@ minutes, and reconciles the two. A house alert's Opsgenie headline is
 alert for each open one about an unsilenced house that Opsgenie does
 not hold, closes the one Opsgenie holds for a house since silenced, and
 closes each one Opsgenie holds that the store does not hold open. The
-alerter owns open and closed; a person acknowledges and never has to
-close, and a close made by hand while the condition holds is undone at
-the next listing. When the listing
+alerter owns open and closed for a condition alert; a person
+acknowledges and never has to close, and a close made by hand while the
+condition holds is undone at the next listing. A glitch page is the
+other way round: the tap creates it once and a person closes it, and
+the tap leaves a listed alert tagged `CriticalGlitch` alone. When the listing
 cannot be read the tap works from what its own creates and closes left,
 and Opsgenie deduplicates on the `AlertId`. Who is paged, how often an
 open alert re-notifies and how it escalates are Opsgenie's policy.

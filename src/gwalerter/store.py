@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from gwalerter.db_models import (
     AlertSql,
     ArrivalSql,
+    GlitchRelaySql,
     GNodeSql,
     LayoutSql,
     ReadingSql,
@@ -74,6 +75,20 @@ class Reading(NamedTuple):
     channel: SpaceheatName
     value: int
     read_ms: UTCMilliseconds
+
+
+class GlitchRelay(NamedTuple):
+    """One Critical glitch relayed to a person: the tap pages it once
+    under `alert_id` and never closes it. `handled_ms` is None until the
+    tap has paged it or passed it over for a silenced house. Interior
+    record: no sema word says "this glitch was paged"; the word that
+    retires it is a glitch-relay record."""
+
+    alert_id: str
+    about_g_node_alias: LeftRightDot
+    summary: str
+    relayed_ms: UTCMilliseconds
+    handled_ms: UTCMilliseconds | None
 
 
 class HouseRecord(NamedTuple):
@@ -428,6 +443,84 @@ class Store:
             row.resolved_ms = resolved.resolved_ms
             row.resolved_payload = resolved.to_dict()
             s.commit()
+
+    # -- glitch relays ---------------------------------------------------
+
+    def record_relay(self, relay: GlitchRelay, *, dedupe_ms: int) -> None:
+        """Record one relay and drop every relay recorded more than
+        `dedupe_ms` before it. No alerts row is written: a relay is a
+        notification, not an open alert."""
+        with self.lock, self.session() as s:
+            s.execute(
+                delete(GlitchRelaySql).where(
+                    GlitchRelaySql.relayed_ms < relay.relayed_ms - dedupe_ms
+                )
+            )
+            s.add(
+                GlitchRelaySql(
+                    alert_id=relay.alert_id,
+                    about_g_node_alias=relay.about_g_node_alias,
+                    summary=relay.summary,
+                    relayed_ms=relay.relayed_ms,
+                    handled_ms=relay.handled_ms,
+                )
+            )
+            s.commit()
+
+    def latest_relay_ms(
+        self, about_g_node_alias: LeftRightDot, summary: str
+    ) -> UTCMilliseconds | None:
+        """When a relay with this house and summary was last recorded, or
+        None when none is in the store."""
+        with self.lock, self.session() as s:
+            latest = s.scalar(
+                select(func.max(GlitchRelaySql.relayed_ms))
+                .where(GlitchRelaySql.about_g_node_alias == about_g_node_alias)
+                .where(GlitchRelaySql.summary == summary)
+            )
+        return None if latest is None else UTC_MS.validate_python(latest)
+
+    def unhandled_relays(self) -> list[GlitchRelay]:
+        """Every relay the tap has not finished with, oldest first."""
+        with self.lock, self.session() as s:
+            rows = s.scalars(
+                select(GlitchRelaySql)
+                .where(GlitchRelaySql.handled_ms.is_(None))
+                .order_by(GlitchRelaySql.relayed_ms)
+            ).all()
+        return [self.relay(r) for r in rows]
+
+    def relays(self) -> list[GlitchRelay]:
+        """Every relay in the store, oldest first."""
+        with self.lock, self.session() as s:
+            rows = s.scalars(
+                select(GlitchRelaySql).order_by(GlitchRelaySql.relayed_ms)
+            ).all()
+        return [self.relay(r) for r in rows]
+
+    def mark_relay_handled(self, alert_id: str, handled_ms: UTCMilliseconds) -> None:
+        """The tap has paged this relay, or passed it over for a silenced
+        house. KeyError when no relay has the id."""
+        with self.lock, self.session() as s:
+            row = s.get(GlitchRelaySql, alert_id)
+            if row is None:
+                raise KeyError(f"no relay {alert_id} to mark handled")
+            row.handled_ms = handled_ms
+            s.commit()
+
+    @staticmethod
+    def relay(row: GlitchRelaySql) -> GlitchRelay:
+        return GlitchRelay(
+            alert_id=row.alert_id,
+            about_g_node_alias=LRD.validate_python(row.about_g_node_alias),
+            summary=row.summary,
+            relayed_ms=UTC_MS.validate_python(row.relayed_ms),
+            handled_ms=(
+                None
+                if row.handled_ms is None
+                else UTC_MS.validate_python(row.handled_ms)
+            ),
+        )
 
     # -- silences --------------------------------------------------------
 

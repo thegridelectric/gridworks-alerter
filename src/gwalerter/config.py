@@ -66,9 +66,9 @@ class AlerterSettings(ServiceSettings):
     # the broker carries its data, and no door is raised unreachable.
     heard_period_s: int = 60
 
-    # CriticalGlitch: an open alert whose summary has not repeated for
-    # this long resolves.
-    critical_glitch_hold_s: int = 7200
+    # CriticalGlitch: a Critical glitch with the same house and summary as
+    # a relay recorded inside this window is not paged again.
+    critical_glitch_dedupe_s: int = 7200
     # HpRunningOnpeak: the heat pump's power at or above this, in kW, is on;
     # a reading inside the first onpeak_grace_s of a window does not count.
     hp_on_kw: float = 1.0

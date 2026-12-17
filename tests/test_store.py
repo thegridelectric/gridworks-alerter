@@ -115,3 +115,63 @@ def test_silences_are_replaced_wholesale(store: Store) -> None:
         HackAlertSilences(src="d1.alerts", silenced_g_node_aliases=[])
     )
     assert store.silenced_aliases() == []
+
+
+def test_the_glitch_relays_migration_resolves_an_open_glitch_alert(
+    tmp_path: Path,
+) -> None:
+    """A store at 0003 with a CriticalGlitch alert still open (the hold
+    that stood before relays): the migration to head resolves it, so the
+    tap closes its alert and never creates it again."""
+    import json
+    import uuid
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, text
+
+    from gwalerter.store import MIGRATIONS_DIR
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.set_main_option("sqlalchemy.url", url)
+    command.upgrade(config, "0003")
+    alert_id = str(uuid.uuid4())
+    house = "d1.isone.me.versant.keene.spruce.ta"
+    firing = {
+        "Src": "d1.alerts",
+        "Category": "House",
+        "Kind": "CriticalGlitch",
+        "State": "Firing",
+        "AboutGNodeAlias": house,
+        "AlertId": alert_id,
+        "RaisedMs": 1_800_000_000_000,
+        "Summary": f"Store Pump Failed!! [la] ({house})",
+        "Evidence": [],
+        "TypeName": "gw.alert",
+        "Version": "001",
+    }
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO alerts (alert_id, category, about_g_node_alias, kind, "
+                "raised_ms, payload) VALUES (:id, 'House', :house, 'CriticalGlitch', "
+                ":raised, :payload)"
+            ),
+            {
+                "id": alert_id,
+                "house": house,
+                "raised": firing["RaisedMs"],
+                "payload": json.dumps(firing),
+            },
+        )
+    engine.dispose()
+    store = Store.open(url, readings_window_s=3600, fleet_roots=["d1.isone"])
+    assert store.open_alerts() == []
+    resolved = store.resolved_record(alert_id)
+    assert resolved is not None
+    assert resolved.alert_id == alert_id
+    assert "a glitch is a notification" in resolved.summary
+    store.close()
